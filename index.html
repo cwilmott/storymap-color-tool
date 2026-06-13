@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StoryMap Color Design Tool</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet"/>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<style>
+/* ================================================================
+   RESET & BASE
+================================================================ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+button { cursor: pointer; font: inherit; }
+a { text-decoration: none; color: inherit; }
+
+:root {
+  /* Tool chrome (neutral, does not change) */
+  --ui-bg:      #f6f8fa;
+  --ui-panel:   #ffffff;
+  --ui-border:  #d0d7de;
+  --ui-text:    #1f2328;
+  --ui-muted:   #656d76;
+  --ui-accent:  #0969da;
+  --panel-w:    395px;
+
+  /* ── Story palette ── (user-configurable) */
+  --c-bg:        #0D1B2A;
+  --c-surface:   #1B2B3B;
+  --c-body:      #E8EEF2;
+  --c-primary:   #3D9BE9;
+  --c-secondary: #2ECC8C;
+  --c-highlight: #FF6B6B;
+  --c-neutral:   #6B8CA8;
+  --c-alert:     #FFD166;
+
+  /* ── Story typography ── (user-configurable) */
+  --font-heading: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-body:    'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  color: var(--ui-text);
+  background: #1a1a1a;
+}
+
+/* ================================================================
+   APP SHELL
+================================================================ */
+#app { display: flex; height: 100vh; overflow: hidden; }
+
+/* ================================================================
+   CONTROL PANEL (LEFT)
+================================================================ */
+#panel {
+  width: var(--panel-w);
+  min-width: var(--panel-w);
+  display: flex;
+  flex-direction: column;
+  background: var(--ui-panel);
+  border-right: 1px solid var(--ui-border);
+  overflow: hidden;
+  z-index: 20;
+  box-shadow: 2px 0 12px rgba(0,0,0,.08);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--ui-border);
+  flex-shrink: 0;
+  background: var(--ui-panel);
+}
+
+.panel-logo {
+  width: 34px; height: 34px;
+  background: linear-gradient(135deg, #0969da 0%, #6f42c1 100%);
+  border-radius: 8px;
+  display: grid; place-items: center;
+  font-size: 17px; flex-shrink: 0;
+}
+
+.panel-head h1 { font-size: 14px; font-weight: 700; letter-spacing: -.2px; }
+.panel-head p  { font-size: 11px; color: var(--ui-muted); margin-top: 1px; }
+
+.panel-scroll {
+  flex: 1; overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: thin; scrollbar-color: #d0d7de transparent;
+}
+
+/* Section accordion */
+.ctrl-sec { border-bottom: 1px solid var(--ui-border); }
+
+.ctrl-sec-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 18px;
+  background: #f6f8fa;
+  cursor: pointer; user-select: none;
+  border-bottom: 1px solid var(--ui-border);
+  transition: background .1s;
+}
+.ctrl-sec-head:hover { background: #eef1f5; }
+
+.ctrl-sec-title {
+  font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .8px;
+  color: var(--ui-muted);
+}
+.ctrl-chevron { font-size: 10px; color: var(--ui-muted); transition: transform .2s; }
+.ctrl-chevron.open { transform: rotate(180deg); }
+
+.ctrl-body { padding: 14px 18px; }
+.ctrl-body.collapsed { display: none; }
+
+/* Form primitives */
+.form-row { margin-bottom: 11px; }
+.form-row:last-child { margin-bottom: 0; }
+
+.f-label {
+  display: block; font-size: 11px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .4px;
+  color: var(--ui-muted); margin-bottom: 4px;
+}
+
+select, input[type="text"], input[type="password"] {
+  width: 100%; padding: 7px 10px;
+  border: 1px solid var(--ui-border); border-radius: 6px;
+  font-size: 13px; color: var(--ui-text); background: #fff;
+  outline: none; transition: border-color .15s, box-shadow .15s;
+}
+select:focus, input[type="text"]:focus, input[type="password"]:focus {
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px rgba(9,105,218,.1);
+}
+
+.input-row { display: flex; gap: 6px; }
+.input-row select, .input-row input { flex: 1; }
+
+.btn {
+  padding: 7px 13px; border-radius: 6px;
+  font-size: 13px; font-weight: 600;
+  border: 1px solid transparent;
+  cursor: pointer; transition: all .12s;
+}
+.btn-primary { background: var(--ui-accent); color: #fff; }
+.btn-primary:hover { background: #0860c9; }
+.btn-outline {
+  background: #fff; border-color: var(--ui-border); color: var(--ui-text);
+}
+.btn-outline:hover { background: #f6f8fa; }
+.btn-full { width: 100%; text-align: center; }
+
+.hint { font-size: 11px; color: var(--ui-muted); margin-top: 4px; }
+.hint a { color: var(--ui-accent); text-decoration: underline; }
+
+.upload-lbl {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 9px 12px;
+  border: 2px dashed var(--ui-border); border-radius: 8px;
+  color: var(--ui-muted); cursor: pointer; font-size: 13px;
+  transition: all .15s;
+}
+.upload-lbl:hover { border-color: var(--ui-accent); color: var(--ui-accent); background: rgba(9,105,218,.04); }
+.upload-lbl input { display: none; }
+
+/* Preset palettes */
+.presets {
+  display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 14px;
+}
+.preset {
+  display: flex; border-radius: 8px; overflow: hidden;
+  cursor: pointer; height: 32px; flex: 1; min-width: 64px;
+  border: 2px solid transparent; transition: border-color .15s, transform .1s;
+  box-shadow: 0 1px 4px rgba(0,0,0,.1);
+}
+.preset:hover { border-color: var(--ui-accent); transform: scale(1.04); }
+.preset span { flex: 1; display: block; }
+
+/* Color rows */
+.color-list { display: flex; flex-direction: column; }
+.color-row {
+  display: grid;
+  grid-template-columns: 36px 1fr 32px 70px;
+  align-items: center; gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid #f0f2f5;
+}
+.color-row:last-child { border-bottom: none; }
+
+.c-swatch {
+  width: 36px; height: 36px; border-radius: 8px;
+  border: 2px solid rgba(0,0,0,.08);
+  cursor: pointer; flex-shrink: 0;
+  transition: transform .15s, box-shadow .15s;
+}
+.c-swatch:hover { transform: scale(1.1); box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+
+.c-meta { min-width: 0; }
+.c-name { font-size: 13px; font-weight: 600; color: var(--ui-text); }
+.c-desc { font-size: 11px; color: var(--ui-muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+input[type="color"] {
+  width: 32px; height: 32px; border-radius: 6px;
+  border: 1px solid var(--ui-border); padding: 2px;
+  cursor: pointer; flex-shrink: 0; background: none;
+}
+.hex-in {
+  width: 70px; padding: 5px 7px;
+  border: 1px solid var(--ui-border); border-radius: 6px;
+  font-size: 11px; font-family: 'SF Mono','Fira Code','Cascadia Code',monospace;
+  text-transform: uppercase; color: var(--ui-text);
+  flex-shrink: 0;
+}
+.hex-in:focus { outline: none; border-color: var(--ui-accent); }
+
+/* Palette strip */
+.pal-strip {
+  display: flex; height: 44px;
+  border-radius: 8px; overflow: hidden;
+  border: 1px solid var(--ui-border); margin-top: 11px;
+}
+.pal-sw {
+  flex: 1; display: flex; align-items: flex-end; justify-content: center;
+  padding-bottom: 3px; font-size: 8px; font-family: monospace;
+  color: rgba(255,255,255,.7); text-shadow: 0 1px 2px rgba(0,0,0,.6);
+  transition: background-color .3s;
+}
+
+/* Font picker */
+.font-row { margin-bottom: 14px; }
+.font-row:last-child { margin-bottom: 0; }
+.font-wrap { position: relative; }
+.font-wrap input { margin-bottom: 0; }
+
+.font-dd {
+  position: absolute; top: calc(100% + 2px); left: 0; right: 0;
+  background: #fff; border: 1px solid var(--ui-border); border-radius: 7px;
+  box-shadow: 0 6px 24px rgba(0,0,0,.14);
+  max-height: 176px; overflow-y: auto; z-index: 300; display: none;
+}
+.font-dd.open { display: block; }
+.font-opt {
+  padding: 7px 12px; cursor: pointer; font-size: 14px;
+  border-bottom: 1px solid #f0f2f5; transition: background .1s;
+}
+.font-opt:last-child { border-bottom: none; }
+.font-opt:hover { background: #f6f8fa; }
+
+.font-preview {
+  margin-top: 7px; padding: 9px 12px;
+  background: #f6f8fa; border: 1px solid var(--ui-border);
+  border-radius: 6px; line-height: 1.45; color: var(--ui-text);
+  min-height: 42px; transition: font-family .3s;
+}
+
+/* Export */
+.export-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.export-out { margin-top: 10px; display: none; }
+.export-out.visible { display: block; }
+.export-out textarea {
+  width: 100%; height: 96px; padding: 8px 10px;
+  border: 1px solid var(--ui-border); border-radius: 6px;
+  font-size: 10px; font-family: 'SF Mono','Fira Code',monospace;
+  resize: none; background: #f6f8fa; color: var(--ui-text);
+  margin-bottom: 6px;
+}
+
+/* ================================================================
+   PREVIEW SHELL (RIGHT)
+================================================================ */
+#preview-area {
+  flex: 1; display: flex; flex-direction: column;
+  min-width: 0; overflow: hidden;
+}
+
+.preview-bar {
+  background: #272b31; padding: 6px 14px;
+  display: flex; align-items: center; justify-content: space-between;
+  flex-shrink: 0; border-bottom: 1px solid #3d4148;
+}
+.preview-bar-lbl {
+  font-size: 11px; color: #8b949e; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .7px;
+}
+.preview-btns { display: flex; gap: 6px; }
+.pbtn {
+  padding: 3px 10px; background: transparent;
+  border: 1px solid #4d5562; border-radius: 4px;
+  color: #8b949e; font-size: 11px; cursor: pointer; transition: all .1s;
+}
+.pbtn:hover { border-color: #6e7681; color: #adb5bd; }
+
+#sm-scroll {
+  flex: 1; overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: thin; scrollbar-color: #555 transparent;
+}
+
+/* ================================================================
+   STORYMAP  –  all vars driven by CSS custom properties
+================================================================ */
+#storymap {
+  background: var(--c-bg);
+  font-family: var(--font-body);
+  color: var(--c-body);
+  min-height: 100%;
+}
+
+/* Smooth transitions when palette changes */
+#storymap, #storymap * {
+  transition: color .28s, background-color .28s, border-color .28s;
+}
+
+/* NAV ─────────────────────────────── */
+#sm-nav {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 28px; height: 52px;
+  background: color-mix(in srgb, var(--c-surface) 96%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--c-neutral) 28%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+
+.nav-brand {
+  display: flex; align-items: center; gap: 9px;
+  font-family: var(--font-heading); font-size: 15px; font-weight: 700;
+  color: var(--c-body);
+}
+.nav-icon {
+  width: 26px; height: 26px; background: var(--c-primary);
+  border-radius: 5px; display: grid; place-items: center; font-size: 13px;
+}
+.nav-links { display: flex; gap: 2px; }
+.nav-lnk {
+  padding: 5px 11px; border-radius: 5px; font-size: 13px;
+  color: color-mix(in srgb, var(--c-body) 62%, transparent);
+  transition: all .15s;
+}
+.nav-lnk:hover {
+  color: var(--c-body);
+  background: color-mix(in srgb, var(--c-neutral) 14%, transparent);
+}
+.nav-lnk.active {
+  color: var(--c-primary);
+  background: color-mix(in srgb, var(--c-primary) 12%, transparent);
+}
+.nav-cta {
+  padding: 6px 16px; background: var(--c-primary); color: #fff;
+  border-radius: 20px; font-size: 13px; font-weight: 600;
+  border: none; font-family: var(--font-body); cursor: pointer;
+}
+
+/* HERO ─────────────────────────────── */
+#sm-hero {
+  position: relative; height: 84vh; min-height: 420px; overflow: hidden;
+}
+#heroMap { position: absolute; inset: 0; z-index: 0; }
+
+.hero-grad {
+  position: absolute; inset: 0; z-index: 1;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--c-bg) 92%, transparent) 0%,
+    color-mix(in srgb, var(--c-bg) 35%, transparent) 52%,
+    transparent 100%
+  );
+}
+.hero-content {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  z-index: 2; padding: 42px 48px;
+}
+.hero-inner { max-width: 560px; }
+
+.eyebrow {
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 1.8px; color: var(--c-primary); margin-bottom: 14px;
+}
+.hero-title {
+  font-family: var(--font-heading);
+  font-size: clamp(28px, 3.5vw, 50px);
+  font-weight: 700; line-height: 1.13; color: var(--c-body);
+  margin-bottom: 16px;
+}
+.hero-sub {
+  font-size: 15px; line-height: 1.7; margin-bottom: 28px;
+  color: color-mix(in srgb, var(--c-body) 76%, transparent);
+  max-width: 460px;
+}
+.btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* Shared story buttons */
+.sm-btn {
+  padding: 10px 22px; border-radius: 6px;
+  font-size: 14px; font-weight: 600; border: none;
+  cursor: pointer; font-family: var(--font-body); transition: all .15s;
+}
+.sm-btn.primary { background: var(--c-primary); color: #fff; }
+.sm-btn.primary:hover { opacity: .87; transform: translateY(-1px); }
+.sm-btn.secondary {
+  background: transparent; color: var(--c-secondary);
+  border: 2px solid var(--c-secondary);
+}
+.sm-btn.secondary:hover { background: color-mix(in srgb, var(--c-secondary) 10%, transparent); }
+.sm-btn.ghost {
+  background: color-mix(in srgb, var(--c-neutral) 16%, transparent);
+  color: var(--c-body);
+  border: 1px solid color-mix(in srgb, var(--c-neutral) 32%, transparent);
+}
+
+/* SIDECAR ─────────────────────────── */
+#sm-sidecar { display: flex; height: 74vh; min-height: 380px; }
+#sidecarMap { flex: 1; min-width: 0; }
+
+.sidecar-panel {
+  width: 380px; flex-shrink: 0;
+  background: var(--c-surface);
+  padding: 36px 32px; overflow-y: auto;
+  border-left: 1px solid color-mix(in srgb, var(--c-neutral) 24%, transparent);
+  display: flex; flex-direction: column; gap: 17px;
+}
+
+.ch-label {
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 1.5px; color: var(--c-primary);
+}
+.sm-h2 {
+  font-family: var(--font-heading); font-size: 24px; font-weight: 700;
+  line-height: 1.28; color: var(--c-body);
+}
+.sm-p {
+  font-size: 14px; line-height: 1.75;
+  color: color-mix(in srgb, var(--c-body) 80%, transparent);
+}
+.pull-quote {
+  margin: 0; padding: 13px 18px;
+  border-left: 4px solid var(--c-secondary);
+  background: color-mix(in srgb, var(--c-secondary) 9%, transparent);
+  border-radius: 0 8px 8px 0;
+}
+.pull-quote p {
+  font-family: var(--font-heading); font-size: 16px; font-style: italic;
+  line-height: 1.55; color: var(--c-body); margin-bottom: 7px;
+}
+.pull-cite {
+  font-size: 11px; color: var(--c-secondary);
+  font-weight: 700; text-transform: uppercase; letter-spacing: .5px;
+}
+
+/* FULL-BLEED IMAGE ─────────────────── */
+#sm-fullbleed {
+  position: relative; height: 56vh; min-height: 280px;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.fb-bg {
+  position: absolute; inset: 0;
+  background:
+    repeating-linear-gradient(
+      45deg,
+      color-mix(in srgb, var(--c-neutral) 8%, transparent) 0px,
+      color-mix(in srgb, var(--c-neutral) 8%, transparent) 1px,
+      transparent 1px, transparent 26px
+    ),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--c-primary) 28%, var(--c-bg)) 0%,
+      color-mix(in srgb, var(--c-secondary) 22%, var(--c-surface)) 42%,
+      color-mix(in srgb, var(--c-neutral) 24%, var(--c-bg)) 100%
+    );
+}
+.fb-img-overlay {
+  position: absolute; inset: 0; opacity: 0;
+  background-size: cover; background-position: center;
+  transition: opacity .4s;
+}
+.fb-content {
+  position: relative; z-index: 2; text-align: center;
+  padding: 36px 44px; max-width: 660px;
+  background: color-mix(in srgb, var(--c-bg) 65%, transparent);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--c-neutral) 17%, transparent);
+}
+.large-quote {
+  font-family: var(--font-heading);
+  font-size: clamp(16px, 2.2vw, 24px); font-style: italic;
+  line-height: 1.55; color: var(--c-body); margin-bottom: 14px;
+}
+.fb-caption {
+  font-size: 11px; color: var(--c-neutral);
+  text-transform: uppercase; letter-spacing: 1.2px;
+}
+
+/* DATA SECTION ─────────────────────── */
+#sm-data { padding: 58px 40px; background: var(--c-bg); }
+
+.data-inner {
+  max-width: 720px; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 22px;
+}
+.chart-panel {
+  background: var(--c-surface); border-radius: 12px; padding: 22px;
+  border: 1px solid color-mix(in srgb, var(--c-neutral) 18%, transparent);
+}
+.chart-lbl {
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .7px; margin-bottom: 14px;
+  color: color-mix(in srgb, var(--c-body) 58%, transparent);
+}
+#chart-svg { width: 100%; height: 150px; display: block; }
+
+.alert-banner {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 14px 18px;
+  background: color-mix(in srgb, var(--c-alert) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-alert) 33%, transparent);
+  border-left: 4px solid var(--c-alert); border-radius: 8px;
+  font-size: 14px; line-height: 1.55; color: var(--c-body);
+}
+.alert-icon { font-size: 20px; color: var(--c-alert); flex-shrink: 0; }
+
+.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; }
+.stat-card {
+  background: var(--c-surface); border-radius: 10px;
+  padding: 18px 12px; text-align: center;
+  border: 1px solid color-mix(in srgb, var(--c-neutral) 18%, transparent);
+}
+.stat-num {
+  font-family: var(--font-heading); font-size: 28px; font-weight: 700;
+  color: var(--c-highlight); line-height: 1; margin-bottom: 5px;
+}
+.stat-lbl {
+  font-size: 10px; color: color-mix(in srgb, var(--c-body) 52%, transparent);
+  text-transform: uppercase; letter-spacing: .5px;
+}
+
+/* MAP CALLOUT ──────────────────────── */
+#sm-callout { background: var(--c-surface); }
+.callout-inner { display: flex; height: 58vh; min-height: 320px; }
+.callout-txt {
+  width: 360px; flex-shrink: 0; padding: 40px 34px;
+  display: flex; flex-direction: column; gap: 16px; overflow-y: auto;
+  border-right: 1px solid color-mix(in srgb, var(--c-neutral) 20%, transparent);
+}
+#calloutMap { flex: 1; }
+
+.legend {
+  background: color-mix(in srgb, var(--c-bg) 44%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-neutral) 20%, transparent);
+  border-radius: 8px; padding: 13px 15px;
+}
+.legend-title {
+  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 1px; margin-bottom: 10px;
+  color: color-mix(in srgb, var(--c-body) 53%, transparent);
+}
+.leg-item {
+  display: flex; align-items: center; gap: 9px;
+  margin-bottom: 7px; font-size: 12px;
+  color: color-mix(in srgb, var(--c-body) 78%, transparent);
+}
+.leg-item:last-child { margin-bottom: 0; }
+.leg-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+/* FOOTER ───────────────────────────── */
+#sm-footer {
+  padding: 28px 40px;
+  background: color-mix(in srgb, var(--c-bg) 86%, #000);
+  border-top: 1px solid color-mix(in srgb, var(--c-neutral) 18%, transparent);
+}
+.footer-inner {
+  max-width: 860px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 14px;
+}
+.footer-brand {
+  font-family: var(--font-heading); font-size: 15px;
+  font-weight: 700; color: var(--c-body);
+}
+.footer-nav { display: flex; gap: 20px; }
+.footer-lnk { font-size: 12px; color: var(--c-neutral); transition: color .15s; }
+.footer-lnk:hover { color: var(--c-body); }
+.footer-meta { font-size: 11px; color: color-mix(in srgb, var(--c-neutral) 52%, transparent); }
+
+/* Suppress MapLibre branding */
+.maplibregl-ctrl-logo,
+.maplibregl-ctrl-attrib { display: none !important; }
+.maplibregl-ctrl-group { margin: 4px !important; }
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- ═══════════════════════════════════════════════════════════
+     CONTROL PANEL
+═══════════════════════════════════════════════════════════ -->
+<div id="panel">
+  <div class="panel-head">
+    <div class="panel-logo">🗺</div>
+    <div>
+      <h1>StoryMap Color Design Tool</h1>
+      <p>Design your cartographic palette live</p>
+    </div>
+  </div>
+
+  <div class="panel-scroll">
+
+    <!-- MAP STYLE -->
+    <div class="ctrl-sec" id="sec-map">
+      <div class="ctrl-sec-head" onclick="toggleSec('sec-map')">
+        <span class="ctrl-sec-title">Map Style</span>
+        <span class="ctrl-chevron open" id="chev-sec-map">▾</span>
+      </div>
+      <div class="ctrl-body" id="body-sec-map">
+        <div class="form-row">
+          <label class="f-label">Base Map Style</label>
+          <select id="styleSelect" onchange="onStyleChange()">
+            <optgroup label="── Free Styles (No Key Required) ──">
+              <option value="liberty" selected>OpenFreeMap Liberty (detailed)</option>
+              <option value="bright">OpenFreeMap Bright (colorful)</option>
+              <option value="positron">OpenFreeMap Positron (light/minimal)</option>
+            </optgroup>
+            <optgroup label="── Mapbox Styles (Token Required) ──">
+              <option value="mb-streets">Mapbox Streets v12</option>
+              <option value="mb-outdoors">Mapbox Outdoors v12</option>
+              <option value="mb-light">Mapbox Light v11</option>
+              <option value="mb-dark">Mapbox Dark v11</option>
+              <option value="mb-satellite">Mapbox Satellite</option>
+              <option value="mb-sat-streets">Mapbox Satellite Streets</option>
+              <option value="mb-nav-day">Mapbox Navigation Day</option>
+              <option value="mb-nav-night">Mapbox Navigation Night</option>
+            </optgroup>
+            <optgroup label="── Custom ──">
+              <option value="custom">Uploaded JSON Style</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="f-label">Mapbox Access Token (optional)</label>
+          <div class="input-row">
+            <input type="password" id="mbToken" placeholder="pk.eyJ1...">
+            <button class="btn btn-primary" onclick="applyToken()">Apply</button>
+          </div>
+          <p class="hint">Unlocks Mapbox styles — get a free token at <a href="https://mapbox.com" target="_blank" rel="noopener">mapbox.com</a></p>
+        </div>
+        <div class="form-row">
+          <label class="upload-lbl">
+            📄 Upload Custom Style JSON
+            <input type="file" id="jsonUpload" accept=".json,application/json" onchange="uploadJSON(event)">
+          </label>
+        </div>
+        <div class="form-row">
+          <label class="f-label">Full-Bleed Image URL (optional)</label>
+          <input type="text" id="fbUrl" placeholder="https://example.com/photo.jpg" oninput="updateFBImage()">
+        </div>
+        <div class="form-row">
+          <label class="f-label">Map Center (lon, lat)</label>
+          <div class="input-row">
+            <input type="text" id="mapLon" placeholder="Longitude" value="-96" style="width:50%">
+            <input type="text" id="mapLat" placeholder="Latitude" value="38" style="width:50%">
+            <button class="btn btn-outline" onclick="recenterMaps()">Go</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- COLOR PALETTE -->
+    <div class="ctrl-sec" id="sec-colors">
+      <div class="ctrl-sec-head" onclick="toggleSec('sec-colors')">
+        <span class="ctrl-sec-title">Color Palette — 8 Core Colors</span>
+        <span class="ctrl-chevron open" id="chev-sec-colors">▾</span>
+      </div>
+      <div class="ctrl-body" id="body-sec-colors">
+        <p class="hint" style="margin-bottom:10px">Click a preset to load a complete scheme:</p>
+        <div class="presets" id="presets"></div>
+        <div class="color-list" id="colorList"></div>
+        <div class="pal-strip" id="palStrip"></div>
+      </div>
+    </div>
+
+    <!-- TYPOGRAPHY -->
+    <div class="ctrl-sec" id="sec-type">
+      <div class="ctrl-sec-head" onclick="toggleSec('sec-type')">
+        <span class="ctrl-sec-title">Typography</span>
+        <span class="ctrl-chevron open" id="chev-sec-type">▾</span>
+      </div>
+      <div class="ctrl-body" id="body-sec-type">
+        <div class="font-row">
+          <label class="f-label">Heading Font</label>
+          <div class="font-wrap">
+            <input type="text" id="hdgSearch" placeholder="Search fonts…"
+              autocomplete="off" oninput="filterFonts('hdg')" onfocus="openDD('hdg')">
+            <div class="font-dd" id="hdgDD"></div>
+          </div>
+          <div class="font-preview" id="hdgPrev" style="font-size:20px;font-family:var(--font-heading)">Mapping Urban Change</div>
+        </div>
+        <div class="font-row">
+          <label class="f-label">Body Font</label>
+          <div class="font-wrap">
+            <input type="text" id="bodySearch" placeholder="Search fonts…"
+              autocomplete="off" oninput="filterFonts('body')" onfocus="openDD('body')">
+            <div class="font-dd" id="bodyDD"></div>
+          </div>
+          <div class="font-preview" id="bodyPrev" style="font-size:13px;line-height:1.65;font-family:var(--font-body)">The quick brown fox jumps over the lazy dog. Cartography is the art of seeing the world through data and design.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EXPORT -->
+    <div class="ctrl-sec" id="sec-export">
+      <div class="ctrl-sec-head" onclick="toggleSec('sec-export')">
+        <span class="ctrl-sec-title">Export Palette</span>
+        <span class="ctrl-chevron open" id="chev-sec-export">▾</span>
+      </div>
+      <div class="ctrl-body" id="body-sec-export">
+        <div class="export-grid">
+          <button class="btn btn-outline" onclick="doExport('css')">CSS Variables</button>
+          <button class="btn btn-outline" onclick="doExport('json')">JSON Palette</button>
+          <button class="btn btn-outline" onclick="doExport('svg')">SVG Sheet ↓</button>
+          <button class="btn btn-outline" onclick="resetDefaults()">↺ Reset</button>
+        </div>
+        <div class="export-out" id="exportOut">
+          <textarea id="exportTxt" readonly></textarea>
+          <button class="btn btn-primary btn-full" onclick="copyExport(this)">Copy to Clipboard</button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /panel-scroll -->
+</div><!-- /panel -->
+
+<!-- ═══════════════════════════════════════════════════════════
+     STORYMAP PREVIEW
+═══════════════════════════════════════════════════════════ -->
+<div id="preview-area">
+  <div class="preview-bar">
+    <span class="preview-bar-lbl">🗺 Live StoryMap Preview</span>
+    <div class="preview-btns">
+      <button class="pbtn" onclick="jumpTo('sm-hero')">↑ Hero</button>
+      <button class="pbtn" onclick="jumpTo('sm-sidecar')">⊟ Sidecar</button>
+      <button class="pbtn" onclick="jumpTo('sm-data')">◈ Data</button>
+      <button class="pbtn" onclick="jumpTo('sm-callout')">⊞ Callout</button>
+      <button class="pbtn" onclick="jumpTo('sm-footer')">↓ Footer</button>
+    </div>
+  </div>
+
+  <div id="sm-scroll">
+  <div id="storymap">
+
+    <!-- NAV -->
+    <nav id="sm-nav">
+      <div class="nav-brand">
+        <div class="nav-icon">◉</div>
+        <span id="nav-title">Urban Stories</span>
+      </div>
+      <div class="nav-links">
+        <a href="#" class="nav-lnk">Introduction</a>
+        <a href="#" class="nav-lnk">The Data</a>
+        <a href="#" class="nav-lnk">Findings</a>
+        <a href="#" class="nav-lnk active">Explore</a>
+      </div>
+      <button class="nav-cta">Open Map ↗</button>
+    </nav>
+
+    <!-- HERO -->
+    <section id="sm-hero">
+      <div id="heroMap"></div>
+      <div class="hero-grad"></div>
+      <div class="hero-content">
+        <div class="hero-inner">
+          <div class="eyebrow">A Cartographic Story</div>
+          <h1 class="hero-title">Mapping Urban Change</h1>
+          <p class="hero-sub">An exploration of how cities evolve across time — told through data, maps, and the voices of those who live within them.</p>
+          <div class="btn-row">
+            <button class="sm-btn primary">Begin Story →</button>
+            <button class="sm-btn secondary">View Data</button>
+            <button class="sm-btn ghost">About</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SIDECAR -->
+    <section id="sm-sidecar">
+      <div id="sidecarMap"></div>
+      <div class="sidecar-panel">
+        <div class="ch-label">Chapter 1 · The Growth of Cities</div>
+        <h2 class="sm-h2">A Century of Urban Expansion</h2>
+        <p class="sm-p">Over the past century, urban populations have grown at an unprecedented rate. From 1920 to 2020, the share of humanity living in cities rose from 30% to over 55%, reshaping landscapes, economies, and cultures worldwide.</p>
+        <blockquote class="pull-quote">
+          <p>"The city is not a problem to be solved — it is a story to be understood."</p>
+          <cite class="pull-cite">— Urban Planning Quarterly, 2019</cite>
+        </blockquote>
+        <p class="sm-p">Highlighted markers show metropolitan areas that have undergone the most dramatic transformations. Marker size is proportional to the growth rate over the study period.</p>
+        <div class="btn-row">
+          <button class="sm-btn primary">Next Chapter →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- FULL BLEED -->
+    <section id="sm-fullbleed">
+      <div class="fb-bg"></div>
+      <div class="fb-img-overlay" id="fbOverlay"></div>
+      <div class="fb-content">
+        <p class="large-quote">"Every map tells the story of those who made it, and shapes the world of those who read it."</p>
+        <div class="fb-caption">Aerial perspective · Downtown District</div>
+      </div>
+    </section>
+
+    <!-- DATA -->
+    <section id="sm-data">
+      <div class="data-inner">
+        <div class="ch-label">Chapter 2 · What the Data Shows</div>
+        <h2 class="sm-h2">Urban Growth by Region</h2>
+        <div class="chart-panel">
+          <div class="chart-lbl">Population Change by Region (2000–2020)</div>
+          <svg id="chart-svg" viewBox="0 0 640 150" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+        <div class="alert-banner">
+          <span class="alert-icon">◈</span>
+          <div>
+            <strong>Key Finding:</strong> Coastal cities grew 3× faster than inland counterparts, driven by economic migration and climate-influenced relocation patterns observed across all six continents.
+          </div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-num">+42%</div><div class="stat-lbl">Avg. urban growth</div></div>
+          <div class="stat-card"><div class="stat-num">18M</div><div class="stat-lbl">New city dwellers/yr</div></div>
+          <div class="stat-card"><div class="stat-num">340</div><div class="stat-lbl">Cities studied</div></div>
+          <div class="stat-card"><div class="stat-num">12</div><div class="stat-lbl">Countries</div></div>
+        </div>
+        <p class="sm-p">The relationship between urban density and quality-of-life metrics reveals a complex, nuanced picture — one that resists simplistic narratives and demands careful, place-specific policy responses informed by local knowledge.</p>
+        <div class="btn-row">
+          <button class="sm-btn primary">Explore the Map</button>
+          <button class="sm-btn secondary">Download Data</button>
+          <button class="sm-btn ghost">Share Story</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAP CALLOUT -->
+    <section id="sm-callout">
+      <div class="callout-inner">
+        <div class="callout-txt">
+          <div class="ch-label">Chapter 3 · The Map in Detail</div>
+          <h2 class="sm-h2">Points of Interest</h2>
+          <p class="sm-p">Highlighted features show key metropolitan growth zones, study boundaries, and reference points. The map highlight color draws attention consistently across all map layers and UI elements.</p>
+          <div class="legend">
+            <div class="legend-title">Legend</div>
+            <div class="leg-item"><div class="leg-dot" id="leg-hl"></div><span>High-growth zones</span></div>
+            <div class="leg-item"><div class="leg-dot" id="leg-pr"></div><span>Study area boundary</span></div>
+            <div class="leg-item"><div class="leg-dot" id="leg-nt"></div><span>Reference points</span></div>
+          </div>
+          <div class="btn-row" style="margin-top:auto">
+            <button class="sm-btn primary">Full Map ↗</button>
+          </div>
+        </div>
+        <div id="calloutMap"></div>
+      </div>
+    </section>
+
+    <!-- FOOTER -->
+    <footer id="sm-footer">
+      <div class="footer-inner">
+        <div class="footer-brand">Urban Stories Project</div>
+        <nav class="footer-nav">
+          <a href="#" class="footer-lnk">About</a>
+          <a href="#" class="footer-lnk">Methodology</a>
+          <a href="#" class="footer-lnk">Data Sources</a>
+          <a href="#" class="footer-lnk">Contact</a>
+        </nav>
+        <div class="footer-meta">Designed with StoryMap Color Design Tool</div>
+      </div>
+    </footer>
+
+  </div><!-- /storymap -->
+  </div><!-- /sm-scroll -->
+</div><!-- /preview-area -->
+
+</div><!-- /app -->
+
+<!-- ═══════════════════════════════════════════════════════════
+     JAVASCRIPT
+═══════════════════════════════════════════════════════════ -->
+<script>
+'use strict';
+
+// ─── Color definitions ───────────────────────────────────────
+const COLOR_DEFS = {
+  bg:        { var: '--c-bg',        name: 'Background',        desc: 'Page & map wrapper background'       },
+  surface:   { var: '--c-surface',   name: 'Surface / Panel',   desc: 'Sidecars, cards, nav background'     },
+  body:      { var: '--c-body',      name: 'Body Text',         desc: 'All body copy & interface text'      },
+  primary:   { var: '--c-primary',   name: 'Primary Accent',    desc: 'Buttons, headings, key UI elements'  },
+  secondary: { var: '--c-secondary', name: 'Secondary Accent',  desc: 'Pull quotes, links, borders'         },
+  highlight: { var: '--c-highlight', name: 'Map Highlight',     desc: 'Map markers, pins & callout layers'  },
+  neutral:   { var: '--c-neutral',   name: 'Neutral Gray',      desc: 'Dividers, borders, muted text'       },
+  alert:     { var: '--c-alert',     name: 'Alert / Emphasis',  desc: 'Callout boxes, badges, warnings'     },
+};
+
+// ─── Preset palettes ────────────────────────────────────────
+const PRESETS = [
+  {
+    name: 'Dark Explorer', emoji: '🌑',
+    colors: { bg:'#0D1B2A', surface:'#1B2B3B', body:'#E8EEF2', primary:'#3D9BE9', secondary:'#2ECC8C', highlight:'#FF6B6B', neutral:'#6B8CA8', alert:'#FFD166' },
+    swatches: ['#0D1B2A','#3D9BE9','#2ECC8C','#FF6B6B']
+  },
+  {
+    name: 'Light Cartographic', emoji: '🗾',
+    colors: { bg:'#F4EFE6', surface:'#FFFEF8', body:'#2B2520', primary:'#4A7856', secondary:'#7B4A28', highlight:'#C24B3A', neutral:'#9A9186', alert:'#D4801A' },
+    swatches: ['#F4EFE6','#4A7856','#C24B3A','#D4801A']
+  },
+  {
+    name: 'Warm Terra', emoji: '🏜',
+    colors: { bg:'#1E140A', surface:'#2E1E10', body:'#EDE0CF', primary:'#C47C3E', secondary:'#9B623C', highlight:'#E04B2B', neutral:'#7A6B5E', alert:'#F5C84C' },
+    swatches: ['#1E140A','#C47C3E','#E04B2B','#F5C84C']
+  },
+  {
+    name: 'Coastal Blue', emoji: '🌊',
+    colors: { bg:'#051923', surface:'#0A2D3E', body:'#D4E9F0', primary:'#00A8CC', secondary:'#0076A8', highlight:'#00E5BF', neutral:'#4E7D8E', alert:'#FFA733' },
+    swatches: ['#051923','#00A8CC','#00E5BF','#FFA733']
+  },
+  {
+    name: 'Forest & Field', emoji: '🌿',
+    colors: { bg:'#141E12', surface:'#1E2E1A', body:'#E2EDDE', primary:'#5D9E4A', secondary:'#8BBE6A', highlight:'#E85A24', neutral:'#7A8C73', alert:'#F0C040' },
+    swatches: ['#141E12','#5D9E4A','#E85A24','#F0C040']
+  },
+];
+
+// ─── State ───────────────────────────────────────────────────
+const state = {
+  colors: {
+    bg: '#0D1B2A', surface: '#1B2B3B', body: '#E8EEF2',
+    primary: '#3D9BE9', secondary: '#2ECC8C', highlight: '#FF6B6B',
+    neutral: '#6B8CA8', alert: '#FFD166',
+  },
+  fonts:  { hdg: 'Playfair Display', body: 'Inter' },
+  mapStyle: 'liberty',
+  mbToken: '',
+  customStyle: null,
+  maps: { hero: null, sidecar: null, callout: null },
+};
+
+const FREE_STYLES = {
+  liberty:  'https://tiles.openfreemap.org/styles/liberty',
+  bright:   'https://tiles.openfreemap.org/styles/bright',
+  positron: 'https://tiles.openfreemap.org/styles/positron',
+};
+
+const MB_STYLE_PATHS = {
+  'mb-streets':    'mapbox/streets-v12',
+  'mb-outdoors':   'mapbox/outdoors-v12',
+  'mb-light':      'mapbox/light-v11',
+  'mb-dark':       'mapbox/dark-v11',
+  'mb-satellite':  'mapbox/satellite-v9',
+  'mb-sat-streets':'mapbox/satellite-streets-v12',
+  'mb-nav-day':    'mapbox/navigation-day-v1',
+  'mb-nav-night':  'mapbox/navigation-night-v1',
+};
+
+// ─── Sample city data (GeoJSON) ──────────────────────────────
+const CITIES = {
+  type: 'FeatureCollection',
+  features: [
+    {type:'Feature',geometry:{type:'Point',coordinates:[-74.006, 40.713]}, properties:{name:'New York',g:28}},
+    {type:'Feature',geometry:{type:'Point',coordinates:[-118.244,34.052]}, properties:{name:'Los Angeles',g:35}},
+    {type:'Feature',geometry:{type:'Point',coordinates:[-87.630, 41.878]}, properties:{name:'Chicago',g:12}},
+    {type:'Feature',geometry:{type:'Point',coordinates:[-95.370, 29.760]}, properties:{name:'Houston',g:67}},
+    {type:'Feature',geometry:{type:'Point',coordinates:[-80.192, 25.762]}, properties:{name:'Miami',g:55}},
+    {type:'Feature',geometry:{type:'Point',coordinates:[-122.419,37.775]}, properties:{name:'San Francisco',g:42}},
+    {type:'Feature',geometry:{type:'Point',coordinates:[-104.990,39.739]}, properties:{name:'Denver',g:48}},
+    {type:'Feature',geometry:{type:'Point',coordinates:[-122.332,47.606]}, properties:{name:'Seattle',g:38}},
+    {type:'Feature',geometry:{type:'Point',coordinates:[-84.388, 33.749]}, properties:{name:'Atlanta',g:55}},
+    {type:'Feature',geometry:{type:'Point',coordinates:[-71.059, 42.360]}, properties:{name:'Boston',g:30}},
+  ]
+};
+
+// ─── Chart data ──────────────────────────────────────────────
+const CHART = [
+  {label:'Northeast', val:28, ck:'primary'},
+  {label:'Southeast', val:55, ck:'highlight'},
+  {label:'Midwest',   val:18, ck:'neutral'},
+  {label:'Southwest', val:42, ck:'secondary'},
+  {label:'West',      val:67, ck:'highlight'},
+  {label:'Northwest', val:38, ck:'primary'},
+];
+
+// ─── Google Fonts list (curated) ─────────────────────────────
+const FONTS = [
+  // Serif / Display
+  'Playfair Display','Merriweather','Lora','EB Garamond','Libre Baskerville',
+  'Cormorant Garamond','Spectral','Crimson Text','PT Serif','Alegreya',
+  'Cardo','Bitter','Vollkorn','Arvo','Domine','Cinzel','Marcellus',
+  'Zilla Slab','Rokkitt','Neuton','Quattrocento','Frank Ruhl Libre',
+  // Sans-serif body
+  'Inter','Roboto','Open Sans','Lato','Montserrat','Poppins','Raleway',
+  'Source Sans Pro','Nunito','Work Sans','DM Sans','Plus Jakarta Sans',
+  'Outfit','Manrope','Mulish','Jost','Urbanist','Space Grotesk',
+  'Karla','Barlow','Cabin','Ubuntu','Noto Sans','Figtree','Rubik',
+  'IBM Plex Sans','Josefin Sans','Quicksand','Comfortaa','Varela Round',
+  'Asap','Exo 2','Kanit','Prompt','Archivo','Assistant','PT Sans',
+  'Titillium Web','Red Hat Display',
+  // Display / Condensed
+  'Bebas Neue','Anton','Oswald','Fjalla One','Abril Fatface','Righteous',
+  'Russo One','Squada One','Teko','Barlow Condensed','Pathway Gothic One',
+  // Monospace
+  'JetBrains Mono','Fira Code','Source Code Pro','Roboto Mono','Space Mono',
+  'IBM Plex Mono','Inconsolata','Courier Prime',
+  // Script
+  'Dancing Script','Pacifico','Lobster','Great Vibes','Satisfy','Caveat',
+  // System
+  'Georgia','Arial','Verdana','Helvetica','Trebuchet MS','Times New Roman',
+];
+
+// ────────────────────────────────────────────────────────────
+//  INIT
+// ────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  buildPresets();
+  buildColorList();
+  buildPalStrip();
+  initFontPickers();
+  applyAllColors();
+  renderChart();
+  updateLegendDots();
+
+  // Maps need the DOM to be painted first
+  setTimeout(initMaps, 150);
+
+  // Close font dropdowns when clicking elsewhere
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.font-wrap')) {
+      document.querySelectorAll('.font-dd').forEach(d => d.classList.remove('open'));
+    }
+  });
+});
+
+// ────────────────────────────────────────────────────────────
+//  SECTION ACCORDION
+// ────────────────────────────────────────────────────────────
+function toggleSec(id) {
+  document.getElementById('body-' + id).classList.toggle('collapsed');
+  document.getElementById('chev-' + id).classList.toggle('open');
+}
+
+// ────────────────────────────────────────────────────────────
+//  PRESET PALETTES
+// ────────────────────────────────────────────────────────────
+function buildPresets() {
+  const cont = document.getElementById('presets');
+  PRESETS.forEach(p => {
+    const btn = document.createElement('div');
+    btn.className = 'preset';
+    btn.title = p.name;
+    p.swatches.forEach(c => {
+      const sp = document.createElement('span');
+      sp.style.background = c;
+      btn.appendChild(sp);
+    });
+    btn.onclick = () => applyPreset(p);
+    cont.appendChild(btn);
+  });
+}
+
+function applyPreset(p) {
+  Object.entries(p.colors).forEach(([k, v]) => {
+    state.colors[k] = v;
+    const pick = document.getElementById('pick-' + k);
+    const hex  = document.getElementById('hex-' + k);
+    const sw   = document.getElementById('sw-' + k);
+    const pal  = document.getElementById('pal-' + k);
+    if (pick) pick.value = v;
+    if (hex)  hex.value  = v.toUpperCase();
+    if (sw)   sw.style.background = v;
+    if (pal)  pal.style.background = v;
+  });
+  applyAllColors();
+}
+
+// ────────────────────────────────────────────────────────────
+//  COLOR CONTROLS
+// ────────────────────────────────────────────────────────────
+function buildColorList() {
+  const list = document.getElementById('colorList');
+  list.innerHTML = '';
+  Object.entries(COLOR_DEFS).forEach(([key, def]) => {
+    const val = state.colors[key];
+    const row = document.createElement('div');
+    row.className = 'color-row';
+    row.innerHTML = `
+      <div class="c-swatch" id="sw-${key}" style="background:${val}"
+           onclick="document.getElementById('pick-${key}').click()" title="${def.name}"></div>
+      <div class="c-meta">
+        <div class="c-name">${def.name}</div>
+        <div class="c-desc">${def.desc}</div>
+      </div>
+      <input type="color" id="pick-${key}" value="${val}"
+             oninput="onColorPick('${key}',this.value)">
+      <input type="text" class="hex-in" id="hex-${key}" value="${val.toUpperCase()}"
+             oninput="onHexType('${key}',this.value)" onblur="validateHex('${key}')">
+    `;
+    list.appendChild(row);
+  });
+}
+
+function buildPalStrip() {
+  const strip = document.getElementById('palStrip');
+  strip.innerHTML = '';
+  const abbr = {bg:'BG',surface:'SURF',body:'TXT',primary:'PRI',secondary:'SEC',highlight:'MAP',neutral:'NEU',alert:'ALT'};
+  Object.keys(COLOR_DEFS).forEach(key => {
+    const sw = document.createElement('div');
+    sw.className = 'pal-sw';
+    sw.id = 'pal-' + key;
+    sw.style.background = state.colors[key];
+    sw.textContent = abbr[key];
+    strip.appendChild(sw);
+  });
+}
+
+function onColorPick(key, val) {
+  state.colors[key] = val;
+  const upper = val.toUpperCase();
+  document.getElementById('hex-' + key).value = upper;
+  document.getElementById('sw-'  + key).style.background = val;
+  document.getElementById('pal-' + key).style.background = val;
+  applyColor(key, val);
+}
+
+function onHexType(key, raw) {
+  let val = raw.trim();
+  if (!val.startsWith('#')) val = '#' + val;
+  if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+    state.colors[key] = val;
+    document.getElementById('pick-' + key).value = val;
+    document.getElementById('sw-'  + key).style.background = val;
+    document.getElementById('pal-' + key).style.background = val;
+    applyColor(key, val);
+  }
+}
+
+function validateHex(key) {
+  const el = document.getElementById('hex-' + key);
+  let v = el.value.trim();
+  if (!v.startsWith('#')) v = '#' + v;
+  el.value = /^#[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : state.colors[key].toUpperCase();
+}
+
+function applyColor(key, val) {
+  document.documentElement.style.setProperty(COLOR_DEFS[key].var, val);
+  // Update map marker layers when relevant colors change
+  if (key === 'highlight') {
+    setMapLayerPaint('circle-color', val);
+    setMapLayerPaint('halo-color', val);
+  }
+  if (key === 'primary') {
+    setMapLayerPaint('stroke-color', val);
+  }
+  updateLegendDots();
+  renderChart();
+}
+
+function applyAllColors() {
+  Object.entries(state.colors).forEach(([k, v]) =>
+    document.documentElement.style.setProperty(COLOR_DEFS[k].var, v)
+  );
+  updateLegendDots();
+  renderChart();
+}
+
+function resetDefaults() {
+  const def = PRESETS[0];
+  applyPreset(def);
+}
+
+function updateLegendDots() {
+  const e = id => document.getElementById(id);
+  if (e('leg-hl')) e('leg-hl').style.background = state.colors.highlight;
+  if (e('leg-pr')) e('leg-pr').style.background = state.colors.primary;
+  if (e('leg-nt')) e('leg-nt').style.background = state.colors.neutral;
+}
+
+// ────────────────────────────────────────────────────────────
+//  SVG CHART
+// ────────────────────────────────────────────────────────────
+function renderChart() {
+  const svg = document.getElementById('chart-svg');
+  if (!svg) return;
+  const W=640, H=150, pL=42, pR=10, pT=8, pB=34;
+  const cW = W-pL-pR, cH = H-pT-pB;
+  const maxV = Math.max(...CHART.map(d => d.val));
+  const bW = cW / CHART.length;
+  const gap = bW * 0.25;
+
+  let out = `<rect width="${W}" height="${H}" fill="transparent"/>`;
+
+  // Grid lines
+  [0,25,50,75,100].forEach(v => {
+    const y = pT + cH - (v/maxV)*cH;
+    out += `<line x1="${pL}" y1="${y}" x2="${W-pR}" y2="${y}" stroke="${state.colors.neutral}" stroke-width="${v===0?1:.6}" opacity="${v===0?.3:.14}"/>`;
+    if (v > 0)
+      out += `<text x="${pL-5}" y="${y+3.5}" font-size="10" fill="${state.colors.neutral}" text-anchor="end" opacity=".65">${v}</text>`;
+  });
+
+  // Bars
+  CHART.forEach((d, i) => {
+    const bh = (d.val/maxV)*cH;
+    const x  = pL + i*bW + gap/2;
+    const y  = pT + cH - bh;
+    const w  = bW - gap;
+    const c  = state.colors[d.ck] || state.colors.primary;
+    out += `<rect x="${x}" y="${y}" width="${w}" height="${bh}" fill="${c}" rx="3" opacity=".92"/>`;
+    out += `<text x="${x+w/2}" y="${H-pB+13}" font-size="9" fill="${state.colors.neutral}" text-anchor="middle">${d.label}</text>`;
+    out += `<text x="${x+w/2}" y="${y-4}" font-size="10" fill="${c}" text-anchor="middle" font-weight="bold">${d.val}%</text>`;
+  });
+
+  svg.innerHTML = out;
+}
+
+// ────────────────────────────────────────────────────────────
+//  MAPS
+// ────────────────────────────────────────────────────────────
+function resolveStyle(key) {
+  if (key === 'custom' && state.customStyle) return state.customStyle;
+  if (FREE_STYLES[key]) return FREE_STYLES[key];
+  if (MB_STYLE_PATHS[key]) {
+    if (!state.mbToken) { flashTokenInput(); return FREE_STYLES.liberty; }
+    return `https://api.mapbox.com/styles/v1/${MB_STYLE_PATHS[key]}?access_token=${state.mbToken}`;
+  }
+  return FREE_STYLES.liberty;
+}
+
+function flashTokenInput() {
+  const el = document.getElementById('mbToken');
+  el.style.borderColor = '#e65050';
+  el.placeholder = '⚠ Mapbox token required!';
+  setTimeout(() => { el.style.borderColor = ''; el.placeholder = 'pk.eyJ1...'; }, 3000);
+}
+
+function makeMap(containerId, center, zoom) {
+  const m = new maplibregl.Map({
+    container: containerId,
+    style: resolveStyle(state.mapStyle),
+    center, zoom,
+    attributionControl: false,
+  });
+  // Add zoom & compass controls (compact)
+  m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  m.on('load', () => addCityLayers(m));
+  return m;
+}
+
+function initMaps() {
+  if (typeof maplibregl === 'undefined') return;
+  state.maps.hero    = makeMap('heroMap',    [-96, 38],   3);
+  state.maps.sidecar = makeMap('sidecarMap', [-96, 38],   3.5);
+  state.maps.callout = makeMap('calloutMap', [-79, 35.5], 4.5);
+}
+
+function addCityLayers(map) {
+  if (!map.getSource('cities')) {
+    map.addSource('cities', { type: 'geojson', data: CITIES });
+  }
+  if (!map.getLayer('city-halo')) {
+    map.addLayer({
+      id: 'city-halo', type: 'circle', source: 'cities',
+      paint: {
+        'circle-radius': ['interpolate',['linear'],['get','g'], 0,10, 70,28],
+        'circle-color': state.colors.highlight,
+        'circle-opacity': .15,
+      }
+    });
+  }
+  if (!map.getLayer('city-dot')) {
+    map.addLayer({
+      id: 'city-dot', type: 'circle', source: 'cities',
+      paint: {
+        'circle-radius': ['interpolate',['linear'],['get','g'], 0,4, 70,13],
+        'circle-color': state.colors.highlight,
+        'circle-stroke-width': 2,
+        'circle-stroke-color': state.colors.primary,
+        'circle-opacity': .92,
+      }
+    });
+  }
+  // City name labels
+  if (!map.getLayer('city-label')) {
+    map.addLayer({
+      id: 'city-label', type: 'symbol', source: 'cities',
+      layout: {
+        'text-field': ['get','name'],
+        'text-size': 11,
+        'text-offset': [0, 1.4],
+        'text-anchor': 'top',
+      },
+      paint: {
+        'text-color': state.colors.body,
+        'text-halo-color': state.colors.bg,
+        'text-halo-width': 1.2,
+      }
+    });
+  }
+}
+
+function setMapLayerPaint(prop, val) {
+  Object.values(state.maps).forEach(m => {
+    if (!m) return;
+    try {
+      if (prop === 'circle-color') {
+        if (m.getLayer('city-halo')) m.setPaintProperty('city-halo','circle-color', val);
+        if (m.getLayer('city-dot'))  m.setPaintProperty('city-dot', 'circle-color', val);
+      } else if (prop === 'stroke-color') {
+        if (m.getLayer('city-dot'))  m.setPaintProperty('city-dot', 'circle-stroke-color', val);
+      }
+    } catch(e) { /* style not loaded yet */ }
+  });
+}
+
+function changeAllMapStyles(url) {
+  Object.values(state.maps).forEach(m => {
+    if (!m) return;
+    m.setStyle(url);
+    m.once('style.load', () => addCityLayers(m));
+  });
+}
+
+function onStyleChange() {
+  const val = document.getElementById('styleSelect').value;
+  state.mapStyle = val;
+  changeAllMapStyles(resolveStyle(val));
+}
+
+function applyToken() {
+  state.mbToken = document.getElementById('mbToken').value.trim();
+  if (MB_STYLE_PATHS[state.mapStyle]) onStyleChange();
+}
+
+function uploadJSON(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const json = JSON.parse(ev.target.result);
+      // Basic validation: must have 'version' and 'layers'
+      if (!json.version || !json.layers) throw new Error('Not a valid GL style');
+      state.customStyle = json;
+      state.mapStyle = 'custom';
+      document.getElementById('styleSelect').value = 'custom';
+      changeAllMapStyles(json);
+    } catch (err) {
+      alert('Invalid style JSON: ' + err.message + '\nPlease upload a valid Mapbox/MapLibre GL style JSON.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function recenterMaps() {
+  const lon = parseFloat(document.getElementById('mapLon').value);
+  const lat = parseFloat(document.getElementById('mapLat').value);
+  if (isNaN(lon) || isNaN(lat)) return;
+  if (lon < -180 || lon > 180 || lat < -90 || lat > 90) {
+    alert('Please enter valid coordinates (lon: -180 to 180, lat: -90 to 90)');
+    return;
+  }
+  Object.values(state.maps).forEach(m => {
+    if (m) m.flyTo({ center: [lon, lat], zoom: 4, duration: 1200 });
+  });
+}
+
+// ────────────────────────────────────────────────────────────
+//  FULL-BLEED IMAGE
+// ────────────────────────────────────────────────────────────
+function updateFBImage() {
+  const url = document.getElementById('fbUrl').value.trim();
+  const el  = document.getElementById('fbOverlay');
+  if (url) {
+    const img = new Image();
+    img.onload = () => {
+      el.style.backgroundImage = `url('${url.replace(/'/g, "\\'")}')`;
+      el.style.opacity = '0.6';
+    };
+    img.onerror = () => {
+      el.style.backgroundImage = '';
+      el.style.opacity = '0';
+    };
+    img.src = url;
+  } else {
+    el.style.backgroundImage = '';
+    el.style.opacity = '0';
+  }
+}
+
+// ────────────────────────────────────────────────────────────
+//  SCROLL NAVIGATION
+// ────────────────────────────────────────────────────────────
+function jumpTo(id) {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: 'smooth' });
+}
+
+// ────────────────────────────────────────────────────────────
+//  FONT PICKERS
+// ────────────────────────────────────────────────────────────
+function initFontPickers() {
+  document.getElementById('hdgSearch').value  = 'Playfair Display';
+  document.getElementById('bodySearch').value = 'Inter';
+  loadGFont('Playfair Display');
+  loadGFont('Inter');
+}
+
+function openDD(which) {
+  filterFonts(which);
+}
+
+function filterFonts(which) {
+  const term = document.getElementById(which + 'Search').value.toLowerCase();
+  const dd   = document.getElementById(which + 'DD');
+  const filtered = FONTS.filter(f => f.toLowerCase().includes(term)).slice(0, 45);
+  dd.innerHTML = '';
+  filtered.forEach(font => {
+    const opt = document.createElement('div');
+    opt.className = 'font-opt';
+    opt.textContent = font;
+    opt.style.fontFamily = `'${font}', serif`;
+    opt.onclick = () => pickFont(which, font);
+    loadGFont(font);
+    dd.appendChild(opt);
+  });
+  dd.classList.add('open');
+}
+
+function pickFont(which, font) {
+  document.getElementById(which + 'Search').value = font;
+  document.getElementById(which + 'DD').classList.remove('open');
+  state.fonts[which] = font;
+  loadGFont(font);
+  const cssVar   = which === 'hdg' ? '--font-heading' : '--font-body';
+  const previewId = which === 'hdg' ? 'hdgPrev' : 'bodyPrev';
+  document.documentElement.style.setProperty(cssVar, `'${font}', serif`);
+  const prev = document.getElementById(previewId);
+  if (prev) prev.style.fontFamily = `'${font}', serif`;
+}
+
+function loadGFont(font) {
+  const systemFonts = ['Arial','Helvetica','Georgia','Times New Roman','Verdana',
+    'Trebuchet MS','Courier New','Palatino','Garamond','Comic Sans MS'];
+  if (systemFonts.includes(font)) return;
+  const id = 'gf-' + font.replace(/\s+/g,'-');
+  if (document.getElementById(id)) return;
+  const link = document.createElement('link');
+  link.id = id; link.rel = 'stylesheet';
+  link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(font)}:ital,wght@0,400;0,700;1,400&display=swap`;
+  document.head.appendChild(link);
+}
+
+// ────────────────────────────────────────────────────────────
+//  EXPORT
+// ────────────────────────────────────────────────────────────
+function doExport(type) {
+  let text = '';
+  const area = document.getElementById('exportOut');
+  const ta   = document.getElementById('exportTxt');
+
+  if (type === 'css') {
+    const lines = [':root {'];
+    Object.entries(COLOR_DEFS).forEach(([k, d]) =>
+      lines.push(`  ${d.var}: ${state.colors[k]}; /* ${d.name} */`)
+    );
+    lines.push(`  --font-heading: '${state.fonts.hdg}', Georgia, serif;`);
+    lines.push(`  --font-body:    '${state.fonts.body}', system-ui, sans-serif;`);
+    lines.push('}');
+    text = lines.join('\n');
+    area.classList.add('visible');
+    ta.value = text;
+  }
+
+  else if (type === 'json') {
+    const palette = {
+      name: 'StoryMap Palette',
+      generated: new Date().toISOString().split('T')[0],
+      fonts: { heading: state.fonts.hdg, body: state.fonts.body },
+      colors: Object.fromEntries(
+        Object.entries(COLOR_DEFS).map(([k,d]) => [
+          k, { hex: state.colors[k], name: d.name, description: d.desc }
+        ])
+      ),
+    };
+    text = JSON.stringify(palette, null, 2);
+    area.classList.add('visible');
+    ta.value = text;
+  }
+
+  else if (type === 'svg') {
+    const W=800, H=340, keys=Object.keys(COLOR_DEFS);
+    const names=keys.map(k=>COLOR_DEFS[k].name);
+    const sw=(W-40)/keys.length;
+    let svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+<rect width="${W}" height="${H}" fill="#ffffff"/>
+<text x="20" y="32" font-family="Georgia,serif" font-size="19" font-weight="bold" fill="#1f2328">StoryMap Color Palette</text>
+<text x="20" y="52" font-family="Arial,sans-serif" font-size="12" fill="#656d76">Generated ${new Date().toLocaleDateString()}</text>
+`;
+    keys.forEach((k,i) => {
+      const x=20+i*sw, c=state.colors[k];
+      svg += `<rect x="${x}" y="66" width="${sw-5}" height="190" fill="${c}" rx="6"/>
+<text x="${x+(sw-5)/2}" y="270" font-family="monospace" font-size="10" fill="#555" text-anchor="middle">${c.toUpperCase()}</text>
+<text x="${x+(sw-5)/2}" y="284" font-family="Arial,sans-serif" font-size="10" fill="#333" text-anchor="middle">${names[i]}</text>
+`;
+    });
+    svg += `<text x="20" y="316" font-family="Arial,sans-serif" font-size="12" fill="#aaa">Heading: ${state.fonts.hdg}  ·  Body: ${state.fonts.body}</text>
+</svg>`;
+    // Auto-download SVG
+    const blob = new Blob([svg], {type:'image/svg+xml'});
+    const url  = URL.createObjectURL(blob);
+    const a    = Object.assign(document.createElement('a'), {href:url, download:'storymap-palette.svg'});
+    a.click(); URL.revokeObjectURL(url);
+    // Also show in textarea
+    area.classList.add('visible');
+    ta.value = svg;
+  }
+}
+
+function copyExport(btn) {
+  const ta = document.getElementById('exportTxt');
+  navigator.clipboard.writeText(ta.value).then(() => {
+    const orig = btn.textContent;
+    btn.textContent = '✓ Copied!';
+    setTimeout(() => { btn.textContent = orig; }, 2200);
+  }).catch(() => {
+    ta.select(); document.execCommand('copy');
+  });
+}
+</script>
+</body>
+</html>
